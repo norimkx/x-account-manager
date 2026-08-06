@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "X Account Manager",
+  "version": "1.0.0",
+  "description": "X (Twitter) のフォロー中・フォロワー・リストのアカウントを収集し、拡張機能内のビューアーで一覧管理します。",
+  "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

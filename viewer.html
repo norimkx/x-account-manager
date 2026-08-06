@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>X Account Manager - Viewer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="app-header">
+        <h1>Xアカウント一覧</h1>
+        <div class="stats" id="stats"></div>
+      </header>
+      <div class="toolbar">
+        <input type="search" id="search" placeholder="uid / username で検索..." />
+        <select id="filter"></select>
+        <div class="spacer"></div>
+        <button id="export-btn">JSONエクスポート</button>
+        <button id="import-btn">JSONインポート</button>
+        <input type="file" id="import-file" accept="application/json" hidden />
+        <button id="delete-btn" class="danger-outline">削除</button>
+        <button id="reload-btn" title="再読み込み">↻</button>
+      </div>
+      <div class="delete-panel" id="delete-panel" hidden>
+        <div class="delete-panel-header">削除するデータを選択してください</div>
+        <div class="delete-panel-body" id="delete-options"></div>
+        <div class="delete-panel-footer">
+          <span class="delete-panel-hint" id="delete-hint"></span>
+          <div class="spacer"></div>
+          <button id="delete-cancel-btn">キャンセル</button>
+          <button id="delete-confirm-btn" class="danger">削除する</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="table">
+          <colgroup id="table-colgroup"></colgroup>
+          <thead>
+            <tr id="table-head"></tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+      <div class="empty-state" id="empty-state" hidden>
+        データがありません。X の「フォロー中」「フォロワー」「リスト」画面を開いて収集してください。
+      </div>
+    </div>
+    <script src="viewer.js"></script>
+  </body>
+</html>
