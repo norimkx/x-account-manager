@@ -276,60 +276,6 @@ body.popup {
   padding: 16px;
 }
 
-.popup-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13px;
-  padding: 8px 0 12px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 8px;
-  cursor: pointer;
-}
-
-.switch {
-  position: relative;
-  display: inline-block;
-  width: 36px;
-  height: 20px;
-  flex-shrink: 0;
-}
-
-.switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.switch-slider {
-  position: absolute;
-  inset: 0;
-  background: var(--border);
-  border-radius: 999px;
-  transition: background-color 0.15s;
-}
-
-.switch-slider::before {
-  content: "";
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  left: 2px;
-  top: 2px;
-  background: #fff;
-  border-radius: 50%;
-  transition: transform 0.15s;
-}
-
-.switch input:checked + .switch-slider {
-  background: var(--accent);
-}
-
-.switch input:checked + .switch-slider::before {
-  transform: translateX(16px);
-}
-
 .popup-stats div {
   display: flex;
   justify-content: space-between;

@@ -28,13 +28,14 @@ Four independent entry points declared in `manifest.json`, sharing no modules (n
   - For list pages specifically, only extracts from inside the "Add to List" member modal (`div[aria-labelledby="modal-header"]`), never the list's tweet timeline, to avoid misattributing repost authors as list members.
   - Buffers writes: extracted accounts go into an in-memory `accountsCache`, keyed by `@handle`; writes to `chrome.storage.local` are debounced 1s via `scheduleSave`/`flushSave`.
   - Handles SPA navigation by monkey-patching `history.pushState`/`replaceState` (X never does full page loads), with a 1.5s polling fallback and a path-based re-check inside `extractMembers` to avoid race conditions when switching between Following/Followers tabs.
+  - Extraction only ever runs while auto-scroll is active — there is no passive/manual-scroll scanning; the auto-scroll `setInterval` loop and its `MutationObserver` callback (gated on the auto-scroll timer) are the sole triggers for `extractMembers`.
   - Renders a floating shadow-DOM control panel (auto-scroll toggle, stats, "open viewer" button) directly into the page, isolated via `attachShadow`.
   - Reconciles concurrent writes from other tabs via `chrome.storage.onChanged`, merging incoming data with any not-yet-flushed local (`dirtyUids`) changes so a slow tab doesn't clobber a fast one.
   - Data model per account: `{ uid, username, icon, following?, followers?, "<listName>"?: true, updatedAt }` — list membership is stored as a dynamically-named boolean key equal to the list's display name (collisions between same-named lists are possible and accepted).
 
 - **`background.js`** — MV3 service worker. Keeps the toolbar badge in sync with the total account count and handles `OPEN_VIEWER` messages by opening `viewer.html` in a new tab. Also seeds `chrome.storage.local.accounts = {}` on install.
 
-- **`popup.js`** + `popup.html` — the toolbar popup. Shows aggregate stats and a toggle for `collectionEnabled` (a `chrome.storage.local` flag that `content.js` reads to globally pause/resume scraping across all tabs).
+- **`popup.js`** + `popup.html` — the toolbar popup. Shows aggregate stats and an "open viewer" button. Collection is not globally toggleable here; it only runs per-tab while auto-scroll is active via the `content.js` panel.
 
 - **`viewer.js`** + `viewer.html` — the full-page account browser (opened in its own tab, not a popup, since it needs real estate for a big table). Renders a dynamic table: fixed columns (icon, uid, username, following, followers) plus one column per distinct list name found in the data (`computeDynamicColumns`), with drag-to-reorder for list columns persisted to `chrome.storage.local.columnOrder`. Supports search/filter, JSON export (array of account objects) and JSON import (merges by `uid`, OR-ing boolean flags so re-importing never loses membership), and bulk delete by category (all data, or just following/followers/a specific list — removing an account entirely once it has no remaining category flags).
 

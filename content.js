@@ -2,7 +2,6 @@
   "use strict";
 
   const STORAGE_KEY = "accounts";
-  const COLLECTION_ENABLED_KEY = "collectionEnabled";
 
   let accountsCache = {};
   const dirtyUids = new Set();
@@ -14,7 +13,6 @@
   let mutationObserver = null;
   let extractTimer = null;
   let lastHref = location.href;
-  let collectionEnabled = true;
 
   const META_KEYS = new Set(["uid", "username", "icon", "updatedAt"]); // viewer.js の META_KEYS と同じ考え方
   const SCAN_STABLE_MS = 2000; // この時間、新規UIDが増えず「末尾」なら走査完了とみなす
@@ -27,9 +25,8 @@
 
   // ---------- storage ----------
   function loadAccounts() {
-    return chrome.storage.local.get([STORAGE_KEY, COLLECTION_ENABLED_KEY]).then((res) => {
+    return chrome.storage.local.get(STORAGE_KEY).then((res) => {
       accountsCache = res[STORAGE_KEY] || {};
-      collectionEnabled = res[COLLECTION_ENABLED_KEY] !== false; // 未設定時はデフォルト有効
     });
   }
 
@@ -185,7 +182,7 @@
   }
 
   function extractMembers() {
-    if (!currentContext || !collectionEnabled) return;
+    if (!currentContext) return;
 
     // フォロー中⇔フォロワーのタブ切替直後は、URL 変化の検知（間欠ポーリング）
     // が追いつく前に古い currentContext のまま DOM 変化イベントが飛んでくること
@@ -241,8 +238,6 @@
     }, 300);
   }
 
-  window.addEventListener("wheel", scheduleExtract, { passive: true });
-
   // モーダルのダイアログ要素自体がスクロールするとは限らないため、実際に
   // overflow していて scrollHeight > clientHeight な祖先要素を実行時に探す。
   // ハッシュ化クラス名に依存しないための対策。
@@ -293,13 +288,13 @@
     }
     if (!scanComplete && Date.now() - lastGrowthAt >= SCAN_STABLE_MS) {
       scanComplete = true;
-      updatePanelButtons();
+      stopAutoScroll(); // 末尾到達を検知したらオートスクロールを止める（updatePanelButtons も内部で呼ばれる）
     }
   }
 
   // ---------- auto scroll ----------
   function startAutoScroll() {
-    if (autoScrollTimer || !currentContext || !collectionEnabled) return;
+    if (autoScrollTimer || !currentContext) return;
     autoScrollTimer = setInterval(() => {
       // リストのポップアップはウィンドウではなく内部のスクロール領域が対象
       if (currentContext.requiresModal) {
@@ -367,9 +362,11 @@
       mutationObserver = null;
     }
     if (currentContext) {
-      mutationObserver = new MutationObserver(scheduleExtract);
+      // 手動スクロールでの走査を廃止し、オートスクロール実行中の DOM 変化にのみ反応する
+      mutationObserver = new MutationObserver(() => {
+        if (autoScrollTimer) scheduleExtract();
+      });
       mutationObserver.observe(document.body, { childList: true, subtree: true });
-      scheduleExtract();
     }
     updatePanel();
   }
@@ -482,9 +479,7 @@
     if (!els.session || !currentContext) return;
     els.session.textContent = String(sessionNewCount);
     els.total.textContent = String(Object.keys(accountsCache).length);
-    if (!collectionEnabled) {
-      els.status.textContent = "収集は無効です（拡張機能メニューで有効化）";
-    } else if (currentContext.requiresModal) {
+    if (currentContext.requiresModal) {
       const open = !!getListModal();
       els.status.textContent = open
         ? currentContext.label
@@ -503,13 +498,6 @@
 
   function updatePanelButtons() {
     if (!els.scrollBtn) return;
-    if (!collectionEnabled) {
-      els.scrollBtn.textContent = "収集が無効です";
-      els.scrollBtn.disabled = true;
-      els.scrollBtn.classList.remove("xam-active");
-      els.reviewBtn.disabled = true;
-      return;
-    }
     els.scrollBtn.disabled = false;
     els.scrollBtn.textContent = autoScrollTimer ? "自動スクロール停止" : "自動スクロール開始";
     els.scrollBtn.classList.toggle("xam-active", !!autoScrollTimer);
@@ -648,11 +636,6 @@
       });
       accountsCache = merged;
       updatePanelStats();
-    }
-    if (changes[COLLECTION_ENABLED_KEY]) {
-      collectionEnabled = changes[COLLECTION_ENABLED_KEY].newValue !== false;
-      if (!collectionEnabled) stopAutoScroll();
-      updatePanel();
     }
   });
 
