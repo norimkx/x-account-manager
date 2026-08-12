@@ -19,6 +19,8 @@
   const SCROLL_BOTTOM_EPS = 4; // 「末尾に到達」判定の許容誤差(px)
 
   let sessionSeenUids = new Set(); // 今回のコンテキスト訪問中に captured された uid の集合
+  let sessionAddedUids = new Set(); // 今回のコンテキスト訪問中にこのコンテキストへ新規追加された uid の集合
+  let sessionUpdatedUids = new Set(); // 今回のコンテキスト訪問中に username/icon が更新された uid の集合
   let scanComplete = false; // 自動スクロールで末尾安定を検知したら true
   let lastGrowthAt = Date.now(); // sessionSeenUids に新規uidが増えた直近時刻
   let reviewMissingUids = []; // 確認オーバーレイを開いた時点で確定した「消失候補」uid一覧
@@ -173,7 +175,12 @@
       updatedAt: Date.now(),
     };
     dirtyUids.add(uid);
-    if (!alreadyFlagged) sessionNewCount += 1;
+    if (!alreadyFlagged) {
+      sessionNewCount += 1;
+      sessionAddedUids.add(uid);
+    } else {
+      sessionUpdatedUids.add(uid);
+    }
     scheduleSave();
   }
 
@@ -356,6 +363,8 @@
     }
     currentContext = detectContext();
     sessionSeenUids = new Set();
+    sessionAddedUids = new Set();
+    sessionUpdatedUids = new Set();
     scanComplete = false;
     lastGrowthAt = Date.now();
     closeOverlay(); // コンテキスト切替後に古い確認一覧が残らないようにする
@@ -400,6 +409,9 @@
     .xam-scroll-btn.xam-active { background:#1d9bf0; border-color:#1d9bf0; }
     .xam-overlay { width: 320px; max-height: 420px; display:flex; flex-direction:column; }
     .xam-overlay-body { padding:10px 12px; overflow-y:auto; flex:1; }
+    .xam-overlay-section-title { font-size:11px; font-weight:600; color:#8b98a5;
+      margin:10px 0 4px; text-transform:uppercase; letter-spacing:.02em; }
+    .xam-overlay-section-title:first-child { margin-top:0; }
     .xam-overlay-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
     .xam-overlay-item { font-size:12px; padding:4px 6px; border-radius:6px; background:rgba(255,255,255,0.04);
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -438,7 +450,7 @@
         <div class="xam-row"><span>累計保存</span><span class="xam-total">0</span></div>
         <div class="xam-row"><span>走査状況</span><span class="xam-scan-status">-</span></div>
         <button class="xam-btn xam-scroll-btn">自動スクロール開始</button>
-        <button class="xam-btn xam-review-btn" disabled>消失アカウントを確認</button>
+        <button class="xam-btn xam-review-btn" disabled>更新内容</button>
         <button class="xam-btn xam-viewer-btn">ビューアーを開く</button>
       </div>
     `;
@@ -506,13 +518,27 @@
     els.reviewBtn.disabled = !scanComplete;
   }
 
-  // ---------- removed-member review ----------
+  // ---------- update review (added / updated / removed) ----------
   // 高速な自動スクロール中に X 側の仮想化でセルが描画されないと、まだ存在する
-  // アカウントが sessionSeenUids に入らず誤って「消失候補」に挙がることがある。
-  // これが自動反映ではなく手動確認・確定ステップにしている理由。
-  function computeMissingUids() {
-    if (!currentContext) return [];
+  // アカウントが sessionSeenUids に入らず誤って「削除候補」に挙がることがある。
+  // これが削除だけ自動反映ではなく手動確認・確定ステップにしている理由。
+  // 追加・更新は accountsCache に即時反映済みのため、ここでは表示するだけでよい。
+  function computeSessionDiff() {
+    if (!currentContext) return { added: [], updated: [], missing: [] };
     const key = currentContext.key;
+
+    const added = [];
+    sessionAddedUids.forEach((uid) => {
+      const acc = accountsCache[uid];
+      if (acc?.[key] === true) added.push({ uid, username: acc.username, icon: acc.icon });
+    });
+
+    const updated = [];
+    sessionUpdatedUids.forEach((uid) => {
+      const acc = accountsCache[uid];
+      if (acc?.[key] === true) updated.push({ uid, username: acc.username, icon: acc.icon });
+    });
+
     const missing = [];
     for (const uid in accountsCache) {
       const acc = accountsCache[uid];
@@ -520,7 +546,8 @@
         missing.push({ uid, username: acc.username, icon: acc.icon });
       }
     }
-    return missing;
+
+    return { added, updated, missing };
   }
 
   let overlayHost = null;
@@ -546,10 +573,17 @@
     root.className = "xam-panel xam-overlay";
     root.innerHTML = `
       <div class="xam-header">
-        <span class="xam-title xam-overlay-title">消失したアカウント</span>
+        <span class="xam-title xam-overlay-title">更新内容</span>
         <button class="xam-close xam-overlay-close" title="閉じる">×</button>
       </div>
-      <div class="xam-overlay-body"><ul class="xam-overlay-list"></ul></div>
+      <div class="xam-overlay-body">
+        <div class="xam-overlay-section-title">追加 (<span class="xam-added-count">0</span>)</div>
+        <ul class="xam-overlay-list xam-added-list"></ul>
+        <div class="xam-overlay-section-title">変更 (<span class="xam-updated-count">0</span>)</div>
+        <ul class="xam-overlay-list xam-updated-list"></ul>
+        <div class="xam-overlay-section-title">削除 (<span class="xam-missing-count">0</span>)</div>
+        <ul class="xam-overlay-list xam-missing-list"></ul>
+      </div>
       <div class="xam-overlay-actions">
         <button class="xam-btn xam-overlay-cancel">キャンセル</button>
         <button class="xam-btn xam-btn-danger xam-overlay-apply">削除を確定</button>
@@ -559,7 +593,12 @@
 
     overlayEls = {
       title: root.querySelector(".xam-overlay-title"),
-      list: root.querySelector(".xam-overlay-list"),
+      addedCount: root.querySelector(".xam-added-count"),
+      addedList: root.querySelector(".xam-added-list"),
+      updatedCount: root.querySelector(".xam-updated-count"),
+      updatedList: root.querySelector(".xam-updated-list"),
+      missingCount: root.querySelector(".xam-missing-count"),
+      missingList: root.querySelector(".xam-missing-list"),
       applyBtn: root.querySelector(".xam-overlay-apply"),
     };
     root.querySelector(".xam-overlay-cancel").addEventListener("click", closeOverlay);
@@ -567,31 +606,36 @@
     overlayEls.applyBtn.addEventListener("click", applyRemovals);
   }
 
-  function renderMissingList(missing) {
-    overlayEls.list.innerHTML = "";
-    if (missing.length === 0) {
+  function renderAccountList(ulEl, items, emptyText) {
+    ulEl.innerHTML = "";
+    if (items.length === 0) {
       const li = document.createElement("li");
       li.className = "xam-overlay-item xam-overlay-empty";
-      li.textContent = "消失したアカウントはありません";
-      overlayEls.list.appendChild(li);
+      li.textContent = emptyText;
+      ulEl.appendChild(li);
       return;
     }
-    missing.forEach((m) => {
+    items.forEach((m) => {
       const li = document.createElement("li");
       li.className = "xam-overlay-item";
       li.textContent = `${m.username || "(名前未取得)"} (${m.uid})`; // textContent なのでエスケープ不要
-      overlayEls.list.appendChild(li);
+      ulEl.appendChild(li);
     });
   }
 
   function openReviewOverlay() {
     if (!currentContext || !scanComplete) return;
     if (!overlayHost) createOverlay();
-    const missing = computeMissingUids();
+    const { added, updated, missing } = computeSessionDiff();
     reviewMissingUids = missing.map((m) => m.uid);
-    overlayEls.title.textContent = `消失したアカウント（${missing.length}件）- ${currentContext.label}`;
+    overlayEls.title.textContent = `更新内容 - ${currentContext.label}`;
+    overlayEls.addedCount.textContent = String(added.length);
+    overlayEls.updatedCount.textContent = String(updated.length);
+    overlayEls.missingCount.textContent = String(missing.length);
     overlayEls.applyBtn.disabled = missing.length === 0;
-    renderMissingList(missing);
+    renderAccountList(overlayEls.addedList, added, "追加はありません");
+    renderAccountList(overlayEls.updatedList, updated, "変更はありません");
+    renderAccountList(overlayEls.missingList, missing, "削除はありません");
     overlayHost.style.display = "";
   }
 
