@@ -282,6 +282,7 @@
     if (!isAtScrollBottom()) {
       if (scanComplete) {
         scanComplete = false;
+        updatePanelStats();
         updatePanelButtons();
       }
       return;
@@ -289,6 +290,7 @@
     if (!scanComplete && Date.now() - lastGrowthAt >= SCAN_STABLE_MS) {
       scanComplete = true;
       stopAutoScroll(); // 末尾到達を検知したらオートスクロールを止める（updatePanelButtons も内部で呼ばれる）
+      updatePanelStats(); // extractMembers 内で先に呼ばれた時点ではまだ scanComplete/autoScrollTimer が古かったため、走査状況の表示を更新する
     }
   }
 
