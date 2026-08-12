@@ -16,6 +16,15 @@
   let lastHref = location.href;
   let collectionEnabled = true;
 
+  const META_KEYS = new Set(["uid", "username", "icon", "updatedAt"]); // viewer.js の META_KEYS と同じ考え方
+  const SCAN_STABLE_MS = 2000; // この時間、新規UIDが増えず「末尾」なら走査完了とみなす
+  const SCROLL_BOTTOM_EPS = 4; // 「末尾に到達」判定の許容誤差(px)
+
+  let sessionSeenUids = new Set(); // 今回のコンテキスト訪問中に captured された uid の集合
+  let scanComplete = false; // 自動スクロールで末尾安定を検知したら true
+  let lastGrowthAt = Date.now(); // sessionSeenUids に新規uidが増えた直近時刻
+  let reviewMissingUids = []; // 確認オーバーレイを開いた時点で確定した「消失候補」uid一覧
+
   // ---------- storage ----------
   function loadAccounts() {
     return chrome.storage.local.get([STORAGE_KEY, COLLECTION_ENABLED_KEY]).then((res) => {
@@ -207,13 +216,21 @@
     let captured = 0;
     elements.forEach((el) => {
       const { uid, username, iconUrl } = getAccountInfo(el);
-      if (uid) captured += 1;
+      if (uid) {
+        captured += 1;
+        if (!sessionSeenUids.has(uid)) {
+          sessionSeenUids.add(uid);
+          lastGrowthAt = Date.now();
+          if (scanComplete) scanComplete = false; // 完了判定後に新規発見があれば取り消す（自己修復）
+        }
+      }
       updateResults(uid, username, iconUrl, currentContext.key);
     });
     console.debug(
       `[XAM] extractMembers: cells=${elements.length}, captured=${captured}, context=${currentContext.key}`
     );
     updatePanelStats();
+    evaluateScanProgress();
   }
 
   function scheduleExtract() {
@@ -249,6 +266,35 @@
     if (!modal) return null;
     const cell = modal.querySelector('[data-testid="cellInnerDiv"]');
     return findScrollableAncestor(cell || modal) || modal;
+  }
+
+  // ---------- scan completion detection (for removed-member review) ----------
+  function isAtScrollBottom() {
+    if (currentContext.requiresModal) {
+      const target = getListScrollTarget();
+      if (!target) return false; // モーダルが閉じていたら「末尾」とはみなさない
+      return target.scrollTop + target.clientHeight >= target.scrollHeight - SCROLL_BOTTOM_EPS;
+    }
+    const doc = document.documentElement;
+    return window.scrollY + window.innerHeight >= doc.scrollHeight - SCROLL_BOTTOM_EPS;
+  }
+
+  // オートスクロールのタイマーコールバックではなく extractMembers() の末尾で評価する。
+  // タイマーコールバックはスクロールを実行して scheduleExtract() を呼ぶだけ（300ms
+  // デバウンスされる）なので、その時点ではまだ DOM が再走査されておらず判定が古くなる。
+  function evaluateScanProgress() {
+    if (!autoScrollTimer || !currentContext) return;
+    if (!isAtScrollBottom()) {
+      if (scanComplete) {
+        scanComplete = false;
+        updatePanelButtons();
+      }
+      return;
+    }
+    if (!scanComplete && Date.now() - lastGrowthAt >= SCAN_STABLE_MS) {
+      scanComplete = true;
+      updatePanelButtons();
+    }
   }
 
   // ---------- auto scroll ----------
@@ -312,6 +358,10 @@
       extractTimer = null;
     }
     currentContext = detectContext();
+    sessionSeenUids = new Set();
+    scanComplete = false;
+    lastGrowthAt = Date.now();
+    closeOverlay(); // コンテキスト切替後に古い確認一覧が残らないようにする
     if (mutationObserver) {
       mutationObserver.disconnect();
       mutationObserver = null;
@@ -349,6 +399,15 @@
     .xam-btn:hover { background:rgba(255,255,255,0.12); }
     .xam-btn:disabled { opacity:0.5; cursor:not-allowed; }
     .xam-scroll-btn.xam-active { background:#1d9bf0; border-color:#1d9bf0; }
+    .xam-overlay { width: 320px; max-height: 420px; display:flex; flex-direction:column; }
+    .xam-overlay-body { padding:10px 12px; overflow-y:auto; flex:1; }
+    .xam-overlay-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
+    .xam-overlay-item { font-size:12px; padding:4px 6px; border-radius:6px; background:rgba(255,255,255,0.04);
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .xam-overlay-empty { color:#8b98a5; }
+    .xam-overlay-actions { display:flex; gap:8px; padding:10px 12px; }
+    .xam-overlay-actions .xam-btn { margin-top:0; }
+    .xam-btn-danger { background:#f4212e; border-color:#f4212e; }
   `;
 
   function createPanel() {
@@ -378,7 +437,9 @@
         <div class="xam-row"><span>状態</span><span class="xam-status">-</span></div>
         <div class="xam-row"><span>今回取得</span><span class="xam-session">0</span></div>
         <div class="xam-row"><span>累計保存</span><span class="xam-total">0</span></div>
+        <div class="xam-row"><span>走査状況</span><span class="xam-scan-status">-</span></div>
         <button class="xam-btn xam-scroll-btn">自動スクロール開始</button>
+        <button class="xam-btn xam-review-btn" disabled>消失アカウントを確認</button>
         <button class="xam-btn xam-viewer-btn">ビューアーを開く</button>
       </div>
     `;
@@ -388,12 +449,15 @@
       status: root.querySelector(".xam-status"),
       session: root.querySelector(".xam-session"),
       total: root.querySelector(".xam-total"),
+      scanStatus: root.querySelector(".xam-scan-status"),
       scrollBtn: root.querySelector(".xam-scroll-btn"),
+      reviewBtn: root.querySelector(".xam-review-btn"),
       viewerBtn: root.querySelector(".xam-viewer-btn"),
       closeBtn: root.querySelector(".xam-close"),
     };
 
     els.scrollBtn.addEventListener("click", toggleAutoScroll);
+    els.reviewBtn.addEventListener("click", openReviewOverlay);
     els.viewerBtn.addEventListener("click", () => {
       chrome.runtime.sendMessage({ type: "OPEN_VIEWER" });
     });
@@ -407,6 +471,7 @@
     panelHost.style.display = currentContext ? "" : "none";
     if (!currentContext) {
       stopAutoScroll();
+      closeOverlay();
       return;
     }
     updatePanelStats();
@@ -427,6 +492,13 @@
     } else {
       els.status.textContent = currentContext.label;
     }
+    if (els.scanStatus) {
+      els.scanStatus.textContent = scanComplete
+        ? "末尾到達（確認可能）"
+        : autoScrollTimer
+        ? "走査中…"
+        : "-";
+    }
   }
 
   function updatePanelButtons() {
@@ -435,11 +507,134 @@
       els.scrollBtn.textContent = "収集が無効です";
       els.scrollBtn.disabled = true;
       els.scrollBtn.classList.remove("xam-active");
+      els.reviewBtn.disabled = true;
       return;
     }
     els.scrollBtn.disabled = false;
     els.scrollBtn.textContent = autoScrollTimer ? "自動スクロール停止" : "自動スクロール開始";
     els.scrollBtn.classList.toggle("xam-active", !!autoScrollTimer);
+    els.reviewBtn.disabled = !scanComplete;
+  }
+
+  // ---------- removed-member review ----------
+  // 高速な自動スクロール中に X 側の仮想化でセルが描画されないと、まだ存在する
+  // アカウントが sessionSeenUids に入らず誤って「消失候補」に挙がることがある。
+  // これが自動反映ではなく手動確認・確定ステップにしている理由。
+  function computeMissingUids() {
+    if (!currentContext) return [];
+    const key = currentContext.key;
+    const missing = [];
+    for (const uid in accountsCache) {
+      const acc = accountsCache[uid];
+      if (acc[key] === true && !sessionSeenUids.has(uid)) {
+        missing.push({ uid, username: acc.username, icon: acc.icon });
+      }
+    }
+    return missing;
+  }
+
+  let overlayHost = null;
+  let overlayEls = {};
+
+  function createOverlay() {
+    overlayHost = document.createElement("div");
+    overlayHost.id = "xam-overlay-host";
+    Object.assign(overlayHost.style, {
+      position: "fixed",
+      bottom: "16px",
+      right: "250px",
+      zIndex: 999999,
+      display: "none",
+    });
+    document.documentElement.appendChild(overlayHost);
+    const shadow = overlayHost.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = PANEL_CSS;
+    shadow.appendChild(style);
+
+    const root = document.createElement("div");
+    root.className = "xam-panel xam-overlay";
+    root.innerHTML = `
+      <div class="xam-header">
+        <span class="xam-title xam-overlay-title">消失したアカウント</span>
+        <button class="xam-close xam-overlay-close" title="閉じる">×</button>
+      </div>
+      <div class="xam-overlay-body"><ul class="xam-overlay-list"></ul></div>
+      <div class="xam-overlay-actions">
+        <button class="xam-btn xam-overlay-cancel">キャンセル</button>
+        <button class="xam-btn xam-btn-danger xam-overlay-apply">削除を確定</button>
+      </div>
+    `;
+    shadow.appendChild(root);
+
+    overlayEls = {
+      title: root.querySelector(".xam-overlay-title"),
+      list: root.querySelector(".xam-overlay-list"),
+      applyBtn: root.querySelector(".xam-overlay-apply"),
+    };
+    root.querySelector(".xam-overlay-cancel").addEventListener("click", closeOverlay);
+    root.querySelector(".xam-overlay-close").addEventListener("click", closeOverlay);
+    overlayEls.applyBtn.addEventListener("click", applyRemovals);
+  }
+
+  function renderMissingList(missing) {
+    overlayEls.list.innerHTML = "";
+    if (missing.length === 0) {
+      const li = document.createElement("li");
+      li.className = "xam-overlay-item xam-overlay-empty";
+      li.textContent = "消失したアカウントはありません";
+      overlayEls.list.appendChild(li);
+      return;
+    }
+    missing.forEach((m) => {
+      const li = document.createElement("li");
+      li.className = "xam-overlay-item";
+      li.textContent = `${m.username || "(名前未取得)"} (${m.uid})`; // textContent なのでエスケープ不要
+      overlayEls.list.appendChild(li);
+    });
+  }
+
+  function openReviewOverlay() {
+    if (!currentContext || !scanComplete) return;
+    if (!overlayHost) createOverlay();
+    const missing = computeMissingUids();
+    reviewMissingUids = missing.map((m) => m.uid);
+    overlayEls.title.textContent = `消失したアカウント（${missing.length}件）- ${currentContext.label}`;
+    overlayEls.applyBtn.disabled = missing.length === 0;
+    renderMissingList(missing);
+    overlayHost.style.display = "";
+  }
+
+  function closeOverlay() {
+    if (overlayHost) overlayHost.style.display = "none";
+  }
+
+  function applyRemovals() {
+    const key = currentContext?.key;
+    if (!key || reviewMissingUids.length === 0) {
+      closeOverlay();
+      return;
+    }
+
+    reviewMissingUids.forEach((uid) => {
+      const acc = accountsCache[uid];
+      if (!acc || acc[key] !== true) return; // 確認を開いてから既に変化していた場合はスキップ
+      if (sessionSeenUids.has(uid)) return; // その後再捕捉された（＝消失していなかった）場合はスキップ
+      delete acc[key];
+      const hasAnyCategory = Object.keys(acc).some((k) => !META_KEYS.has(k) && acc[k] === true);
+      if (hasAnyCategory) {
+        acc.updatedAt = Date.now();
+      } else {
+        delete accountsCache[uid];
+      }
+      dirtyUids.add(uid);
+    });
+
+    scheduleSave();
+    updatePanelStats();
+    scanComplete = false; // 次に確認するには再度末尾安定を検知させる
+    updatePanelButtons();
+    closeOverlay();
   }
 
   // ---------- cross-tab sync ----------
