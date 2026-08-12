@@ -491,7 +491,7 @@
     }
     if (els.scanStatus) {
       els.scanStatus.textContent = scanComplete
-        ? "末尾到達（確認可能）"
+        ? "走査完了"
         : autoScrollTimer
         ? "走査中…"
         : "-";
