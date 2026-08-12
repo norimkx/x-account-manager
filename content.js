@@ -415,6 +415,9 @@
     .xam-overlay-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
     .xam-overlay-item { font-size:12px; padding:4px 6px; border-radius:6px; background:rgba(255,255,255,0.04);
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .xam-overlay-item a { color:#e7e9ea; text-decoration:none; display:block;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .xam-overlay-item a:hover { color:#1d9bf0; text-decoration:underline; }
     .xam-overlay-empty { color:#8b98a5; }
     .xam-overlay-actions { display:flex; gap:8px; padding:10px 12px; }
     .xam-overlay-actions .xam-btn { margin-top:0; }
@@ -618,7 +621,13 @@
     items.forEach((m) => {
       const li = document.createElement("li");
       li.className = "xam-overlay-item";
-      li.textContent = `${m.username || "(名前未取得)"} (${m.uid})`; // textContent なのでエスケープ不要
+      const handle = m.uid.startsWith("@") ? m.uid.slice(1) : m.uid;
+      const a = document.createElement("a");
+      a.href = `${location.origin}/${handle}`;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer"; // window.opener 経由のタブナビゲーション乗っ取りを防ぐ
+      a.textContent = `${m.username || "(名前未取得)"} (${m.uid})`; // textContent なのでエスケープ不要
+      li.appendChild(a);
       ulEl.appendChild(li);
     });
   }
