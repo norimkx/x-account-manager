@@ -2,12 +2,12 @@ const STORAGE_KEY = "accounts";
 const COLUMN_ORDER_KEY = "columnOrder";
 const FIXED_KEYS = new Set(["uid", "username", "icon", "following", "followers", "updatedAt"]);
 const META_KEYS = new Set(["uid", "username", "icon", "updatedAt"]);
-// アイコン・フォロー中・フォロワーは常にこの並びで固定表示（ドラッグ対象外）
+// アイコン・フォロー中・フォロワーは常にこの並びで固定表示 (ドラッグ対象外)
 const FIXED_DISPLAY_COLUMNS = ["icon", "uid", "username", "following", "followers"];
 
 let accounts = {};
 let dynamicListKeys = [];
-let listColumnOrder = []; // リスト列のみの表示順（ドラッグで並び替え可能）
+let listColumnOrder = []; // リスト列のみの表示順 (ドラッグで並び替え可能)
 
 function escapeHtml(str) {
   return String(str).replace(
@@ -45,7 +45,7 @@ function computeDynamicColumns() {
 }
 
 // 保存済みの表示順を尊重しつつ、新しく見つかったリスト列を末尾に追加し、
-// 既に存在しなくなったリスト列を取り除く（following/followers/uid/username は対象外）
+// 既に存在しなくなったリスト列を取り除く (following/followers/uid/username は対象外)
 function syncColumnOrder() {
   const valid = new Set(dynamicListKeys);
   listColumnOrder = listColumnOrder.filter((c) => valid.has(c));
@@ -104,8 +104,8 @@ function getColumns() {
   return [...FIXED_DISPLAY_COLUMNS, ...listColumnOrder];
 }
 
-// 列幅を colgroup で固定するためのクラス（table-layout: fixed と組み合わせて
-// 長いユーザー名で表全体が間延びするのを防ぎ、横スクロールなしに収める）
+// 列幅を colgroup で固定するためのクラス (table-layout: fixed と組み合わせて
+// 長いユーザー名で表全体が間延びするのを防ぎ、横スクロールなしに収める)
 function columnClass(c) {
   if (c === "icon") return "col-icon";
   if (c === "uid") return "col-uid";
@@ -180,7 +180,7 @@ function reorderColumn(srcCol, targetCol) {
   render();
 }
 
-// デフォルトの並び順: リスト列（表示順の左から。desc・チェック付きが上）
+// デフォルトの並び順: リスト列 (表示順の左から。desc・チェック付きが上)
 // → フォロー中 → フォロワー → UID
 function compareAccounts(a, b) {
   for (const key of listColumnOrder) {
@@ -261,7 +261,7 @@ function renderDeleteOptions() {
   const allHtml = `
     <label class="delete-option delete-option-all">
       <input type="checkbox" value="__all__" data-role="all" />
-      全件（${Object.values(accounts).length}件）
+      全件 (${Object.values(accounts).length}件)
     </label>
   `;
   const categoryHtml = categories
@@ -269,7 +269,7 @@ function renderDeleteOptions() {
       (c) => `
         <label class="delete-option">
           <input type="checkbox" value="${escapeHtml(c.key)}" data-role="category" />
-          ${escapeHtml(c.label)}（${countByCategory(c.key)}件）
+          ${escapeHtml(c.label)} (${countByCategory(c.key)}件)
         </label>
       `
     )
@@ -333,9 +333,9 @@ async function onDeleteConfirm() {
 
   const message = deleteAll
     ? `全 ${Object.values(accounts).length} 件のデータを削除します。よろしいですか？`
-    : `選択したカテゴリ（${categoryKeys.join(
+    : `選択したカテゴリ (${categoryKeys.join(
         ", "
-      )}）のデータを削除します。他に該当カテゴリを持たないアカウントは一覧から削除されます。よろしいですか？`;
+      )}) のデータを削除します。他に該当カテゴリを持たないアカウントは一覧から削除されます。よろしいですか？`;
   if (!confirm(message)) return;
 
   if (deleteAll) {

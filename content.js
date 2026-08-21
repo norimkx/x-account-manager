@@ -50,7 +50,7 @@
 
   // リストのメンバーは「リストに追加されているユーザー」ポップアップ
   // (aria-labelledby="modal-header") の中だけに存在する。この要素を経由しない
-  // と、リストページ本体のツイートタイムライン（リポスト等の投稿者リンクを含む）
+  // と、リストページ本体のツイートタイムライン (リポスト等の投稿者リンクを含む)
   // を誤ってメンバーとして拾ってしまう。
   const MODAL_SELECTOR = 'div[aria-labelledby="modal-header"]';
 
@@ -115,7 +115,7 @@
     return match ? `list_${match[1]}` : "list_unknown";
   }
 
-  // X のパス予約語（プロフィールリンクの href と誤認しないよう除外する）
+  // X のパス予約語 (プロフィールリンクの href と誤認しないよう除外する)
   const RESERVED_PATHS = new Set([
     "home", "explore", "notifications", "messages", "i", "settings",
     "search", "compose", "bookmarks", "lists", "topics", "communities",
@@ -132,7 +132,7 @@
   }
 
   // account extraction: data-testid ベースの安定した属性のみに依存する
-  // （script.js が使っていたハッシュ化 CSS クラス名は X の再デプロイで変化するため使用しない）
+  // (script.js が使っていたハッシュ化 CSS クラス名は X の再デプロイで変化するため使用しない)
   function getAccountInfo(element) {
     const scope = element.querySelector('[data-testid="UserCell"]') || element;
     const links = extractProfileLinks(scope);
@@ -151,8 +151,8 @@
         break;
       }
     }
-    // アイコン画像: プロフィール画像 CDN のパスパターンで特定する（data-testid の
-    // ハッシュ部分はユーザー名依存で毎回変わるため使わない）
+    // アイコン画像: プロフィール画像 CDN のパスパターンで特定する (data-testid の
+    // ハッシュ部分はユーザー名依存で毎回変わるため使わない)
     const avatarImg = scope.querySelector('img[src*="/profile_images/"]');
     const iconUrl = avatarImg?.getAttribute("src") || "";
     return { uid, username, iconUrl };
@@ -191,7 +191,7 @@
   function extractMembers() {
     if (!currentContext) return;
 
-    // フォロー中⇔フォロワーのタブ切替直後は、URL 変化の検知（間欠ポーリング）
+    // フォロー中 ⇔ フォロワーのタブ切替直後は、URL 変化の検知 (間欠ポーリング)
     // が追いつく前に古い currentContext のまま DOM 変化イベントが飛んでくること
     // があり、フォロー中をフォロワーとして誤って記録する等の原因になる。
     // 抽出の直前に実際の URL と照合し、ズレていれば再検出してから中断する。
@@ -203,8 +203,8 @@
     let elements;
     if (currentContext.requiresModal) {
       // リストは「リストに追加されているユーザー」ポップアップの中だけを対象にする。
-      // ポップアップが開いていなければ何も取得しない（ページ本体のツイート
-      // タイムラインを誤って拾わないようにするため）。
+      // ポップアップが開いていなければ何も取得しない (ページ本体のツイート
+      // タイムラインを誤って拾わないようにするため)。
       const modal = getListModal();
       elements = modal
         ? modal.querySelectorAll('[data-testid="cellInnerDiv"]')
@@ -212,8 +212,8 @@
     } else {
       // following/followers はページ本体が仮想スクロールリストで、
       // primaryColumn の直接の子孫として cellInnerDiv を辿れないことがあるため
-      // スコープを絞らずドキュメント全体から探す（サイドバーの「おすすめユーザー」
-      // 等は cellInnerDiv でラップされないため混入しない）。
+      // スコープを絞らずドキュメント全体から探す (サイドバーの「おすすめユーザー」
+      // 等は cellInnerDiv でラップされないため混入しない)。
       elements = document.querySelectorAll('[data-testid="cellInnerDiv"]');
     }
 
@@ -225,7 +225,7 @@
         if (!sessionSeenUids.has(uid)) {
           sessionSeenUids.add(uid);
           lastGrowthAt = Date.now();
-          if (scanComplete) scanComplete = false; // 完了判定後に新規発見があれば取り消す（自己修復）
+          if (scanComplete) scanComplete = false; // 完了判定後に新規発見があれば取り消す (自己修復)
         }
       }
       updateResults(uid, username, iconUrl, currentContext.key);
@@ -282,8 +282,8 @@
   }
 
   // オートスクロールのタイマーコールバックではなく extractMembers() の末尾で評価する。
-  // タイマーコールバックはスクロールを実行して scheduleExtract() を呼ぶだけ（300ms
-  // デバウンスされる）なので、その時点ではまだ DOM が再走査されておらず判定が古くなる。
+  // タイマーコールバックはスクロールを実行して scheduleExtract() を呼ぶだけ (300ms
+  // デバウンスされる) なので、その時点ではまだ DOM が再走査されておらず判定が古くなる。
   function evaluateScanProgress() {
     if (!autoScrollTimer || !currentContext) return;
     if (!isAtScrollBottom()) {
@@ -296,7 +296,7 @@
     }
     if (!scanComplete && Date.now() - lastGrowthAt >= SCAN_STABLE_MS) {
       scanComplete = true;
-      stopAutoScroll(); // 末尾到達を検知したらオートスクロールを止める（updatePanelButtons も内部で呼ばれる）
+      stopAutoScroll(); // 末尾到達を検知したらオートスクロールを止める (updatePanelButtons も内部で呼ばれる)
       updatePanelStats(); // extractMembers 内で先に呼ばれた時点ではまだ scanComplete/autoScrollTimer が古かったため、走査状況の表示を更新する
     }
   }
@@ -342,7 +342,7 @@
   // X は History API (pushState/replaceState) で画面遷移するため、ここをフック
   // して即座に検知する。間欠ポーリングだけだと最大待ち時間の間、フォロー中⇔
   // フォロワー切替直後に古いコンテキストのまま DOM 変化を拾ってしまう
-  // （フォロー中をフォロワーと誤計上する等）レースコンディションの原因になる。
+  // (フォロー中をフォロワーと誤計上する等) レースコンディションの原因になる。
   ["pushState", "replaceState"].forEach((fn) => {
     const original = history[fn];
     history[fn] = function (...args) {
@@ -353,7 +353,7 @@
   });
   window.addEventListener("popstate", checkNavigation);
 
-  // フック漏れ（ごく稀な非標準の遷移など）に備えた保険のポーリング
+  // フック漏れ (ごく稀な非標準の遷移など) に備えた保険のポーリング
   setInterval(checkNavigation, 1500);
 
   function refreshContext() {
@@ -500,7 +500,7 @@
       const open = !!getListModal();
       els.status.textContent = open
         ? currentContext.label
-        : `${currentContext.label}（メンバー一覧のポップアップを開いてください）`;
+        : `${currentContext.label} (メンバー一覧のポップアップを開いてください)`;
     } else {
       els.status.textContent = currentContext.label;
     }
@@ -662,7 +662,7 @@
     reviewMissingUids.forEach((uid) => {
       const acc = accountsCache[uid];
       if (!acc || acc[key] !== true) return; // 確認を開いてから既に変化していた場合はスキップ
-      if (sessionSeenUids.has(uid)) return; // その後再捕捉された（＝消失していなかった）場合はスキップ
+      if (sessionSeenUids.has(uid)) return; // その後再捕捉された (＝消失していなかった) 場合はスキップ
       delete acc[key];
       const hasAnyCategory = Object.keys(acc).some((k) => !META_KEYS.has(k) && acc[k] === true);
       if (hasAnyCategory) {
