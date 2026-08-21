@@ -74,7 +74,7 @@ X (Twitter) の「フォロー中」「フォロワー」「リストメンバ�
 
 ## デプロイ
 
-`deploy.sh` は git 管理下のファイルを `DEPLOY_DIR` (デフォルト: `/mnt/c/Users/norim/local/x-account-manager/`) へ丸ごとコピーします。
+`deploy.sh` は git 管理下のファイルを `DEPLOY_DIR` (デフォルト: `/mnt/c/Users/norim/AppData/Local/Programs/x-account-manager/`) へ丸ごとコピーします。
 
 ```bash
 ./deploy.sh

@@ -2,7 +2,7 @@
 # Deploys this repo's git-tracked files to DEPLOY_DIR, replacing its contents.
 set -euo pipefail
 
-DEPLOY_DIR="${DEPLOY_DIR:-/mnt/c/Users/norim/local/x-account-manager/}"
+DEPLOY_DIR="${DEPLOY_DIR:-/mnt/c/Users/norim/AppData/Local/Programs/x-account-manager/}"
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
