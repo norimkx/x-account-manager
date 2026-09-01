@@ -21,6 +21,7 @@
   let sessionSeenUids = new Set(); // 今回のコンテキスト訪問中に captured された uid の集合
   let sessionAddedUids = new Set(); // 今回のコンテキスト訪問中にこのコンテキストへ新規追加された uid の集合
   let sessionUpdatedUids = new Set(); // 今回のコンテキスト訪問中に username/icon が更新された uid の集合
+  let sessionUpdateDetails = new Map(); // uid -> { username: boolean, icon: boolean } (どのフィールドが変わったか)
   let scanComplete = false; // 自動スクロールで末尾安定を検知したら true
   let lastGrowthAt = Date.now(); // sessionSeenUids に新規uidが増えた直近時刻
   let reviewMissingUids = []; // 確認オーバーレイを開いた時点で確定した「消失候補」uid一覧
@@ -180,6 +181,11 @@
       sessionAddedUids.add(uid);
     } else {
       sessionUpdatedUids.add(uid);
+      const prevDetail = sessionUpdateDetails.get(uid) || { username: false, icon: false };
+      sessionUpdateDetails.set(uid, {
+        username: prevDetail.username || usernameChanged,
+        icon: prevDetail.icon || iconChanged,
+      });
     }
     scheduleSave();
   }
@@ -365,6 +371,7 @@
     sessionSeenUids = new Set();
     sessionAddedUids = new Set();
     sessionUpdatedUids = new Set();
+    sessionUpdateDetails = new Map();
     scanComplete = false;
     lastGrowthAt = Date.now();
     closeOverlay(); // コンテキスト切替後に古い確認一覧が残らないようにする
@@ -414,10 +421,12 @@
     .xam-overlay-section-title:first-child { margin-top:0; }
     .xam-overlay-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
     .xam-overlay-item { font-size:12px; padding:4px 6px; border-radius:6px; background:rgba(255,255,255,0.04);
-      overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .xam-overlay-item a { color:#e7e9ea; text-decoration:none; display:block;
+      display:flex; align-items:center; gap:6px; }
+    .xam-overlay-item a { color:#e7e9ea; text-decoration:none; flex:1; min-width:0;
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .xam-overlay-item a:hover { color:#1d9bf0; text-decoration:underline; }
+    .xam-overlay-tag { flex:none; font-size:10px; color:#8b98a5; background:rgba(255,255,255,0.08);
+      padding:2px 6px; border-radius:4px; white-space:nowrap; }
     .xam-overlay-empty { color:#8b98a5; }
     .xam-overlay-actions { display:flex; gap:8px; padding:10px 12px; }
     .xam-overlay-actions .xam-btn { margin-top:0; }
@@ -539,7 +548,13 @@
     const updated = [];
     sessionUpdatedUids.forEach((uid) => {
       const acc = accountsCache[uid];
-      if (acc?.[key] === true) updated.push({ uid, username: acc.username, icon: acc.icon });
+      if (acc?.[key] === true) {
+        const detail = sessionUpdateDetails.get(uid);
+        const changedFields = [];
+        if (detail?.username) changedFields.push("username");
+        if (detail?.icon) changedFields.push("icon");
+        updated.push({ uid, username: acc.username, icon: acc.icon, changedFields });
+      }
     });
 
     const missing = [];
@@ -609,6 +624,8 @@
     overlayEls.applyBtn.addEventListener("click", applyRemovals);
   }
 
+  const CHANGED_FIELD_LABELS = { username: "名前", icon: "アイコン" };
+
   function renderAccountList(ulEl, items, emptyText) {
     ulEl.innerHTML = "";
     if (items.length === 0) {
@@ -628,6 +645,12 @@
       a.rel = "noopener noreferrer"; // window.opener 経由のタブナビゲーション乗っ取りを防ぐ
       a.textContent = `${m.username || "(名前未取得)"} (${m.uid})`; // textContent なのでエスケープ不要
       li.appendChild(a);
+      if (m.changedFields && m.changedFields.length > 0) {
+        const tag = document.createElement("span");
+        tag.className = "xam-overlay-tag";
+        tag.textContent = m.changedFields.map((f) => CHANGED_FIELD_LABELS[f]).join("・");
+        li.appendChild(tag);
+      }
       ulEl.appendChild(li);
     });
   }
